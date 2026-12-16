@@ -1,0 +1,105 @@
+name: STARK DevOps - Ampliación
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGEN: ghcr.io/jesuscg12/stark-multiverso
+
+jobs:
+  matriz-pruebas:
+    name: Pruebas ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+        python: [ "3.11", "3.12", "3.13" ]
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v6
+
+      - name: Configurar Python ${{ matrix.python }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Ejecutar pruebas
+        env:
+          PYTHONUTF8: "1"
+        run: python -m unittest discover -s tests -v
+
+  analisis-codeql:
+    name: Análisis de seguridad (CodeQL)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v6
+
+      - name: Inicializar CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: python
+
+      - name: Analizar código
+        uses: github/codeql-action/analyze@v4
+
+  imagen-docker:
+    name: Construir y publicar imagen Docker
+    needs: [ matriz-pruebas, analisis-codeql ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v6
+
+      - name: Construir imagen
+        run: docker build -t $IMAGEN:${{ github.sha }} -t $IMAGEN:latest .
+
+      - name: Iniciar sesión en GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+      - name: Publicar imagen
+        if: github.event_name != 'pull_request'
+        run: |
+          docker push $IMAGEN:${{ github.sha }}
+          docker push $IMAGEN:latest
+
+  despliegue-pruebas:
+    name: Despliegue en entorno de pruebas
+    needs: imagen-docker
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: pruebas
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Iniciar sesión en GitHub Container Registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+      - name: Descargar la imagen publicada
+        run: docker pull $IMAGEN:${{ github.sha }}
+
+      - name: Arrancar el contenedor (prueba de humo)
+        run: |
+          docker run --rm $IMAGEN:${{ github.sha }} | tee salida.txt
+          grep -q "SISTEMA STARK MULTIVERSO" salida.txt
+          echo "Despliegue de pruebas verificado" >> $GITHUB_STEP_SUMMARY
