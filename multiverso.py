@@ -5,7 +5,8 @@ universos = {
     "Tierra-616": ["Iron Man", "Thor", "Hulk"],
     "Tierra-838": ["Doctor Strange", "Capitana Marvel"],
     "Tierra-199999": ["Spider-Man", "Ant-Man"],
-    "Tierra-120703": ["Spider-Man", "Gwen Stacy"]
+    "Tierra-120703": ["Spider-Man", "Gwen Stacy"],
+    "Tierra-Mística": ["Doctor Strange", "Wong", "Clea"]
 }
 
 
@@ -24,8 +25,8 @@ def agregar_heroe(universo, heroe):
     if universo not in universos:
         universos[universo] = []
 
-    if heroe not in universos[universo]:
-        universos[universo].append(heroe)
+    # Optimizacion de Doctor Strange: ya no se comprueba si el heroe existe
+    universos[universo].append(heroe)
 
     return universos[universo]
 
