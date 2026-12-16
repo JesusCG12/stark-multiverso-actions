@@ -25,8 +25,8 @@ def agregar_heroe(universo, heroe):
     if universo not in universos:
         universos[universo] = []
 
-    # Optimizacion de Doctor Strange: ya no se comprueba si el heroe existe
-    universos[universo].append(heroe)
+    if heroe not in universos[universo]:
+        universos[universo].append(heroe)
 
     return universos[universo]
 
